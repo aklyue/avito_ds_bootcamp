@@ -1,0 +1,5 @@
+chat_id,vertical,payload
+s001,Goods,"[{""side"": false, ""text"": ""За 12 тысяч заберу?""}, {""side"": true, ""text"": ""Могу за 14.""}, {""side"": false, ""text"": ""Ну максимум 13 тысяч.""}]"
+s002,Goods,"[{""side"": false, ""text"": ""Готов купить за 1 500 000 руб.""}, {""side"": true, ""text"": ""Нет, цена выше.""}]"
+s003,Transport,"[{""side"": false, ""text"": ""Торг возможен?""}, {""side"": true, ""text"": ""За 14 тысяч отдам.""}, {""side"": false, ""text"": ""Дорого.""}]"
+s004,Transport,"[{""side"": false, ""text"": ""У меня максимум 12 тысяч.""}, {""side"": true, ""text"": ""Мало.""}]"

@@ -1,0 +1,9 @@
+chat_id,vertical,payload,target
+s001,Goods,"[{""side"": false, ""text"": ""За 12 тысяч заберу?""}, {""side"": true, ""text"": ""Могу за 14.""}, {""side"": false, ""text"": ""Ну максимум 13 тысяч.""}]",13 тысяч
+s002,Goods,"[{""side"": false, ""text"": ""Готов купить за 1 500 000 руб.""}, {""side"": true, ""text"": ""Нет, цена выше.""}]",1 500 000 руб
+s003,Transport,"[{""side"": false, ""text"": ""Торг возможен?""}, {""side"": true, ""text"": ""За 14 тысяч отдам.""}, {""side"": false, ""text"": ""Дорого.""}]",NONE
+s004,Transport,"[{""side"": false, ""text"": ""У меня максимум 12 тысяч.""}, {""side"": true, ""text"": ""Мало.""}]",12 тысяч
+s005,Realty,"[{""side"": false, ""text"": ""Предлагаю миллион 300.""}, {""side"": true, ""text"": ""Мало.""}]",миллион 300
+s006,Realty,"[{""side"": false, ""text"": ""За 12,5к заберу.""}, {""side"": true, ""text"": ""Хорошо.""}]","12,5к"
+s007,Services,"[{""side"": false, ""text"": ""Готов заплатить пятьсот тысяч рублей.""}, {""side"": true, ""text"": ""Обсудим.""}]",пятьсот тысяч рублей
+s008,Services,"[{""side"": false, ""text"": ""Сколько стоит услуга?""}, {""side"": true, ""text"": ""5000 рублей.""}, {""side"": false, ""text"": ""Понятно, спасибо.""}]",NONE

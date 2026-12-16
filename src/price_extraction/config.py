@@ -3,6 +3,9 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / 'data'
 OUTPUT_DIR = ROOT_DIR / 'outputs'
+EXAMPLES_DIR = ROOT_DIR / 'examples'
+EXAMPLE_CHATS_PATH = EXAMPLES_DIR / 'sample_chats.csv'
+EXAMPLE_TEST_PATH = EXAMPLES_DIR / 'sample_test.csv'
 
 VERTICALS = ('Goods', 'Transport', 'Realty', 'Services')
 NONE_LABEL = 'NONE'
