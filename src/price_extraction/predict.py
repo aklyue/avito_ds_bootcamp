@@ -1,0 +1,68 @@
+import argparse
+import csv
+import logging
+import pickle
+
+import numpy as np
+
+from .config import ANSWER_PATH, DATA_DIR, MODEL_PATH, NONE_LABEL
+from .data import extract_chat_candidates, read_chats
+from .features import build_features
+
+log = logging.getLogger(__name__)
+
+
+def to_matrix(rows, feat_names):
+    arr = np.zeros((len(rows), len(feat_names)), dtype=np.float32)
+    for i, f in enumerate(rows):
+        for j, name in enumerate(feat_names):
+            arr[i, j] = f.get(name, 0.0)
+    return arr
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description='Predict buyer prices for test chats')
+    parser.add_argument('--data', default=str(DATA_DIR / 'test.csv'))
+    parser.add_argument('--model', default=str(MODEL_PATH))
+    parser.add_argument('--output', default=str(ANSWER_PATH))
+    parser.add_argument('--threshold', type=float, default=None)
+    return parser.parse_args()
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
+    args = parse_args()
+    with open(args.model, 'rb') as f:
+        bundle = pickle.load(f)
+    clf = bundle['clf']
+    feat_names = bundle['feat_names']
+    threshold = args.threshold if args.threshold is not None else bundle['threshold']
+
+    chats = read_chats(args.data)
+    log.info('loaded %d chats', len(chats))
+    rows = []
+    groups = []
+    for chat in chats:
+        candidates = extract_chat_candidates(chat)
+        feats = build_features(chat, candidates)
+        start = len(rows)
+        rows.extend(feats)
+        groups.append((chat.chat_id, start, len(rows)))
+
+    probs = clf.predict_proba(to_matrix(rows, feat_names))[:, 1] if rows else np.array([])
+
+    with open(args.output, 'w', encoding='utf-8', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow(['chat_id', 'target_price'])
+        for chat_id, start, end in groups:
+            target = NONE_LABEL
+            if end > start:
+                best = max(range(start, end), key=lambda i: probs[i])
+                if probs[best] >= threshold:
+                    target = rows[best]['_text']
+            writer.writerow([chat_id, target])
+    log.info('saved predictions to %s', args.output)
+
+
+if __name__ == '__main__':
+    main()
