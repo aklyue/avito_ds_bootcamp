@@ -1,7 +1,6 @@
 __pycache__/
 *.pyc
 *.pkl
-*.txt
 .venv/
 *.egg-info/
 .pytest_cache/
