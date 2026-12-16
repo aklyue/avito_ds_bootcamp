@@ -1,6 +1,5 @@
 import argparse
 import csv
-import json
 import logging
 
 from .config import ANSWER_PATH, DATA_DIR, VERTICALS

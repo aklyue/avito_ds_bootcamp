@@ -9,15 +9,19 @@
 - `data/train.csv`, `data/val.csv`, `data/test.csv` — исходные данные
 - `src/price_extraction/parsing.py` — поиск кандидатов-цен: числа с разрядами и дробной
   частью, приставки (тыс/к/млн/т.р. и т.п.), валюты, составные суммы вида «1 млн 300»
+  и суммы словами («пятьсот тысяч рублей», «шесть сотен»)
 - `src/price_extraction/features.py` — признаки кандидата: размер, единицы, окружение,
   позиция в диалоге, сопоставление с ценами продавца и другими кандидатами
 - `src/price_extraction/data.py` — чтение CSV и извлечение кандидатов из сообщений покупателя
 - `src/price_extraction/metrics.py` — F1 по вертикалям и макро-F1 по правилам соревнования
-- `src/price_extraction/train.py` — обучение HistGradientBoosting, подбор порога по val
+- `src/price_extraction/transformer.py` — контекстный ранкер кандидатов на rubert-tiny2
+- `src/price_extraction/train.py` — обучение LightGBM и трансформера, подбор веса ансамбля
+  и порогов по вертикалям на val
 - `src/price_extraction/predict.py` — предсказания для test и запись `outputs/answer.csv`
 - `src/price_extraction/evaluate.py` — проверка готового файла предсказаний по val
+- `scripts/validate_submission.py` — строгая проверка формата `answer.csv`
 - `tests/` — юнит-тесты парсера, метрик и пайплайна признаков
-- `outputs/` — модель и `answer.csv`
+- `outputs/` — модель, веса трансформера и `answer.csv`
 
 ## Установка
 
@@ -30,12 +34,19 @@ pip install -e .
 
 На Linux/macOS активация: `source .venv/bin/activate`.
 
+Веса `cointegrated/rubert-tiny2` скачиваются с Hugging Face при первом запуске.
+Если сеть до huggingface.co тормозит, можно использовать зеркало:
+
+```
+set HF_ENDPOINT=https://hf-mirror.com
+```
+
 ## Запуск
 
 ```
 python -m price_extraction.train
 python -m price_extraction.predict
-python -m price_extraction.evaluate --pred outputs/answer.csv
+python scripts/validate_submission.py
 ```
 
 После установки пакета доступны консольные команды `avito-train`, `avito-predict`,
@@ -43,7 +54,21 @@ python -m price_extraction.evaluate --pred outputs/answer.csv
 
 ## Подход
 
-1. Из реплик покупателя достаём все числовые упоминания, сохраняя исходный текст спана.
-2. Для каждого кандидата считаем признаки и классифицируем: является ли он искомой ценой.
-3. Берём кандидата с максимальной вероятностью; если она ниже порога — возвращаем `NONE`.
-4. Порог подбираем на `val` по макро-F1, чтобы не плодить лишние цены.
+1. Из реплик покупателя достаём все числовые и словесные упоминания цены, сохраняя
+   исходный текст спана.
+2. Для каждого кандидата считаем табличные признаки и строим контекстное окно вокруг него.
+3. Обучаем два ранкера: LightGBM на признаках и небольшой трансформер (rubert-tiny2) на
+   окнах текста. Смешиваем их вероятности с подобранным на val весом.
+4. В каждом диалоге берём кандидата с максимальной вероятностью; если она ниже порога
+   вертикали — возвращаем `NONE`.
+
+## Результаты на val
+
+| Модель | Goods | Transport | Realty | Services | Macro-F1 |
+|---|---|---|---|---|---|
+| LightGBM на признаках | 0.894 | 0.893 | 0.839 | 0.554 | 0.795 |
+| rubert-tiny2 | 0.873 | 0.896 | 0.806 | 0.660 | 0.809 |
+| Ансамбль 0.7 / 0.3 | 0.922 | 0.931 | 0.824 | 0.640 | 0.829 |
+
+В ансамбле вес 0.7 у трансформера, 0.3 у LightGBM. Пороги по вертикалям:
+Goods 0.75, Transport 0.65, Realty 0.55, Services 0.55.

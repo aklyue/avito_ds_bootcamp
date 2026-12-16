@@ -1,7 +1,9 @@
+from __future__ import annotations
+
 import re
 
 
-def parse_num(s):
+def parse_num(s: str) -> float | None:
     s = s.replace('\u00a0', ' ').replace('\u202f', ' ').strip()
     s2 = s.replace(' ', '')
     if '.' in s2 and ',' in s2:
@@ -37,7 +39,7 @@ S3_RE = re.compile(r'^(?:кк|к(?![а-яёa-z])|k(?![a-z])|тысяч\w*|тыс
 S6_RE = re.compile(r'^(?:млрд|миллиард\w*|млн|мл|милл\w*|мил\.?|миллион\w*|милион\w*|лям\w*|лимона?|лимон|м(?![а-яёa-z])|л(?![а-яёa-z]))')
 
 
-def unit_multiplier(unit):
+def unit_multiplier(unit: str | None = None) -> float:
     if not unit:
         return 1.0
     u = unit.lower().replace(' ', '').replace('\u00a0', '')
@@ -121,7 +123,7 @@ OFFER_CONTEXT_RE = re.compile(
 )
 
 
-def mask_text(text):
+def mask_text(text: str) -> str:
     def repl(m):
         return ' ' * (m.end() - m.start())
     t = _EMOJI_ESC.sub(repl, text)
@@ -129,7 +131,7 @@ def mask_text(text):
     return t
 
 
-def parse_compound(s):
+def parse_compound(s: str) -> float | None:
     m = re.match(
         r'(миллион[аов]*|милион[аов]*|млн\.?|мл\.?|мил\.?|лям[аов]*|миллиард[аов]*|млрд|м|л|тысяч[аиу]?|тыс\.?|тыщ[аи]?)\s*(\d{1,3})'
         r'(?:\s?(тысяч[аиу]?|тыс\.?|т\.?\s?р\.?|тр|т|к))?(?:[\s.]{0,2}(?:рублей|рубля|рубль|руб\.?|р\.?|₽))?',
@@ -153,7 +155,7 @@ def parse_compound(s):
     return bigmult + smallval
 
 
-def parse_word_run(tokens):
+def parse_word_run(tokens: list[str]) -> float | None:
     total = 0.0
     group = 0.0
     million_used = False
@@ -190,12 +192,12 @@ def parse_word_run(tokens):
     return total
 
 
-def is_num_word(token):
+def is_num_word(token: str) -> bool:
     return (token in UNITS_WORD or token in TENS_WORD or token in HUNDREDS_WORD
             or token in SCALES_WORD or token in HUNDRED_SCALE_WORD or token in SPECIAL_WORD)
 
 
-def extract_word_candidates(text, masked):
+def extract_word_candidates(text: str, masked: str) -> list[dict]:
     tokens = [(m.group(0).lower(), m.start(), m.end()) for m in _WORD_RE.finditer(masked)]
     out = []
     i = 0
@@ -257,7 +259,7 @@ def extract_word_candidates(text, masked):
     return out
 
 
-def extract_candidates(text):
+def extract_candidates(text: str) -> list[dict]:
     masked = mask_text(text)
     out = []
     for m in CAND_RE.finditer(masked):
