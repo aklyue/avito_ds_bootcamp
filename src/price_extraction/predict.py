@@ -4,10 +4,12 @@ import logging
 import pickle
 
 import numpy as np
+import torch
 
-from .config import ANSWER_PATH, DATA_DIR, MODEL_PATH, NONE_LABEL
+from .config import ANSWER_PATH, DATA_DIR, MODEL_PATH, NONE_LABEL, TRANSFORMER_PATH
 from .data import extract_chat_candidates, read_chats
 from .features import build_features
+from .transformer import collect_contexts, load_transformer, predict_probabilities
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +26,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description='Predict buyer prices for test chats')
     parser.add_argument('--data', default=str(DATA_DIR / 'test.csv'))
     parser.add_argument('--model', default=str(MODEL_PATH))
+    parser.add_argument('--transformer', default=str(TRANSFORMER_PATH))
     parser.add_argument('--output', default=str(ANSWER_PATH))
     parser.add_argument('--threshold', type=float, default=None)
     return parser.parse_args()
@@ -39,6 +42,7 @@ def main():
     thresholds = bundle.get('thresholds', {'default': bundle.get('threshold', 0.5)})
     if args.threshold is not None:
         thresholds = {'default': args.threshold}
+    blend_weight = bundle.get('blend_weight', 0.0)
 
     chats = read_chats(args.data)
     log.info('loaded %d chats', len(chats))
@@ -51,7 +55,14 @@ def main():
         rows.extend(feats)
         groups.append((chat.chat_id, chat.vertical, start, len(rows)))
 
-    probs = clf.predict_proba(to_matrix(rows, feat_names))[:, 1] if rows else np.array([])
+    feat_probs = clf.predict_proba(to_matrix(rows, feat_names))[:, 1] if rows else np.array([])
+    probs = feat_probs
+    if bundle.get('use_transformer'):
+        tokenizer, model = load_transformer(bundle.get('transformer_name'))
+        model.load_state_dict(torch.load(args.transformer, map_location='cpu'))
+        contexts, _, _ = collect_contexts(chats)
+        tr_probs = predict_probabilities(model, tokenizer, contexts)
+        probs = blend_weight * tr_probs + (1 - blend_weight) * feat_probs
 
     with open(args.output, 'w', encoding='utf-8', newline='') as f:
         writer = csv.writer(f)
