@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import csv
 import json
 from dataclasses import dataclass
+from pathlib import Path
 
 from .parsing import extract_candidates
 
@@ -9,7 +12,7 @@ from .parsing import extract_candidates
 class Chat:
     chat_id: str
     vertical: str
-    payload: list
+    payload: list[dict]
     target: str | None = None
 
 
@@ -27,7 +30,7 @@ class Candidate:
     msg_idx: int
 
 
-def read_chats(path):
+def read_chats(path: str | Path) -> list[Chat]:
     chats = []
     with open(path, encoding='utf-8', newline='') as f:
         for row in csv.DictReader(f):
@@ -40,7 +43,7 @@ def read_chats(path):
     return chats
 
 
-def extract_chat_candidates(chat):
+def extract_chat_candidates(chat: Chat) -> list[Candidate]:
     candidates = []
     for mi, message in enumerate(chat.payload):
         if message['side']:

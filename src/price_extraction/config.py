@@ -2,12 +2,23 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / 'data'
-OUTPUTS_DIR = ROOT_DIR / 'outputs'
+OUTPUT_DIR = ROOT_DIR / 'outputs'
 
 VERTICALS = ('Goods', 'Transport', 'Realty', 'Services')
 NONE_LABEL = 'NONE'
 DEFAULT_THRESHOLD = 0.5
-MODEL_PATH = OUTPUTS_DIR / 'model.pkl'
-TRANSFORMER_PATH = OUTPUTS_DIR / 'transformer.pt'
-ANSWER_PATH = OUTPUTS_DIR / 'answer.csv'
+SEED = 42
+CONTEXT_WINDOW = 130
 TRANSFORMER_NAME = 'cointegrated/rubert-tiny2'
+TRANSFORMER_MAX_LENGTH = 128
+TRANSFORMER_EPOCHS = 3
+TRANSFORMER_LEARNING_RATE = 4e-5
+TRANSFORMER_BATCH_SIZE = 64
+N_ESTIMATORS = 600
+LEARNING_RATE = 0.05
+THRESHOLD_GRID = '0.1,0.15,0.2,0.25,0.3,0.35,0.4,0.45,0.5,0.55,0.6,0.65,0.7,0.75,0.8'
+BLEND_GRID = '0.0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0'
+
+MODEL_PATH = OUTPUT_DIR / 'model.pkl'
+TRANSFORMER_PATH = OUTPUT_DIR / 'transformer.pt'
+ANSWER_PATH = OUTPUT_DIR / 'answer.csv'

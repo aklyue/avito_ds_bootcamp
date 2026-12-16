@@ -64,3 +64,38 @@ def test_parse_num_variants():
     assert parse_num('1 000 000') == 1000000
     assert parse_num('1.500.000') == 1500000
     assert parse_num('7000') == 7000
+
+
+def test_empty_text():
+    assert extract_candidates('') == []
+
+
+def test_zero_value():
+    cands = extract_candidates('За 0')
+    assert len(cands) == 1
+    assert cands[0]['text'] == '0'
+    assert cands[0]['value'] == 0
+
+
+def test_negative_number_does_not_crash():
+    cands = extract_candidates('-5')
+    assert cands[0]['text'] == '5'
+    assert cands[0]['value'] == 5
+
+
+def test_range_upper_bound_available():
+    cands = extract_candidates('В пределах 10-12к возьму')
+    texts = [c['text'] for c in cands]
+    assert '12к' in texts
+    assert max(c['value'] for c in cands) == 12000
+
+
+def test_stop_words_trimmed():
+    assert texts('За 12 тысяч') == ['12 тысяч']
+    assert texts('До 12 тысяч') == ['12 тысяч']
+    assert texts('Максимум 13 тысяч') == ['13 тысяч']
+    assert texts('За 12 тысяч?') == ['12 тысяч']
+
+
+def test_word_number_with_question():
+    assert texts('Максимум пять тысяч?') == ['пять тысяч']

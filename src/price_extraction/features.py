@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import collections
 import math
 import re
@@ -51,7 +53,7 @@ SELLER_QUESTION_RE = re.compile(
     r'какова\s+цена|какие\s+условия|сколько\s+стоит', re.I)
 
 
-def build_features(chat, candidates):
+def build_features(chat, candidates) -> list[dict]:
     buyer_msgs = [i for i, m in enumerate(chat.payload) if not m['side']]
     seller_msgs = [i for i, m in enumerate(chat.payload) if m['side']]
     seller_text_all = '\n'.join(chat.payload[i]['text'] for i in seller_msgs)

@@ -1,25 +1,11 @@
 import argparse
-import csv
 import logging
-import pickle
 
-import numpy as np
-import torch
-
-from .config import ANSWER_PATH, DATA_DIR, MODEL_PATH, NONE_LABEL, TRANSFORMER_PATH
-from .data import extract_chat_candidates, read_chats
-from .features import build_features
-from .transformer import collect_contexts, load_transformer, predict_probabilities
+from .config import ANSWER_PATH, DATA_DIR, DEFAULT_THRESHOLD, MODEL_PATH, TRANSFORMER_PATH
+from .data import read_chats
+from .inference import build_examples, compute_probabilities, decode_predictions, load_bundle, save_answer
 
 log = logging.getLogger(__name__)
-
-
-def to_matrix(rows, feat_names):
-    arr = np.zeros((len(rows), len(feat_names)), dtype=np.float32)
-    for i, f in enumerate(rows):
-        for j, name in enumerate(feat_names):
-            arr[i, j] = f.get(name, 0.0)
-    return arr
 
 
 def parse_args():
@@ -35,46 +21,17 @@ def parse_args():
 def main():
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
     args = parse_args()
-    with open(args.model, 'rb') as f:
-        bundle = pickle.load(f)
-    clf = bundle['clf']
-    feat_names = bundle['feat_names']
-    thresholds = bundle.get('thresholds', {'default': bundle.get('threshold', 0.5)})
+    bundle = load_bundle(args.model)
+    thresholds = bundle.get('thresholds', {'default': bundle.get('threshold', DEFAULT_THRESHOLD)})
     if args.threshold is not None:
         thresholds = {'default': args.threshold}
-    blend_weight = bundle.get('blend_weight', 0.0)
 
     chats = read_chats(args.data)
     log.info('loaded %d chats', len(chats))
-    rows = []
-    groups = []
-    for chat in chats:
-        candidates = extract_chat_candidates(chat)
-        feats = build_features(chat, candidates)
-        start = len(rows)
-        rows.extend(feats)
-        groups.append((chat.chat_id, chat.vertical, start, len(rows)))
-
-    feat_probs = clf.predict_proba(to_matrix(rows, feat_names))[:, 1] if rows else np.array([])
-    probs = feat_probs
-    if bundle.get('use_transformer'):
-        tokenizer, model = load_transformer(bundle.get('transformer_name'))
-        model.load_state_dict(torch.load(args.transformer, map_location='cpu'))
-        contexts, _, _ = collect_contexts(chats)
-        tr_probs = predict_probabilities(model, tokenizer, contexts)
-        probs = blend_weight * tr_probs + (1 - blend_weight) * feat_probs
-
-    with open(args.output, 'w', encoding='utf-8', newline='') as f:
-        writer = csv.writer(f)
-        writer.writerow(['chat_id', 'target_price'])
-        for chat_id, vertical, start, end in groups:
-            target = NONE_LABEL
-            if end > start:
-                best = max(range(start, end), key=lambda i: probs[i])
-                threshold = thresholds.get(vertical, thresholds.get('default', 0.5))
-                if probs[best] >= threshold:
-                    target = rows[best]['_text']
-            writer.writerow([chat_id, target])
+    rows, groups = build_examples(chats)
+    probs = compute_probabilities(bundle, chats, rows, args.transformer)
+    predictions = decode_predictions(rows, groups, probs, thresholds)
+    save_answer(args.output, predictions)
     log.info('saved predictions to %s', args.output)
 
 

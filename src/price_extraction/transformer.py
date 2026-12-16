@@ -1,15 +1,17 @@
+from __future__ import annotations
+
 import numpy as np
 import torch
 from transformers import AutoModel, AutoTokenizer
 
-from .config import NONE_LABEL, TRANSFORMER_NAME
+from .config import CONTEXT_WINDOW, NONE_LABEL, TRANSFORMER_MAX_LENGTH, TRANSFORMER_NAME
 from .data import extract_chat_candidates
 
 
-def build_context(message, start, end):
-    left = message[max(0, start - 130):start]
+def build_context(message: str, start: int, end: int) -> str:
+    left = message[max(0, start - CONTEXT_WINDOW):start]
     span = message[start:end]
-    right = message[end:end + 130]
+    right = message[end:end + CONTEXT_WINDOW]
     return left + ' «' + span + '» ' + right
 
 
@@ -58,7 +60,7 @@ def make_length_batches(texts, batch_size, rng=None):
     return batches
 
 
-def encode_batch(tokenizer, texts, max_length=128):
+def encode_batch(tokenizer, texts, max_length=TRANSFORMER_MAX_LENGTH):
     return tokenizer(
         texts,
         padding=True,
@@ -68,7 +70,7 @@ def encode_batch(tokenizer, texts, max_length=128):
     )
 
 
-def predict_probabilities(model, tokenizer, contexts, batch_size=128, max_length=128):
+def predict_probabilities(model, tokenizer, contexts, batch_size=128, max_length=TRANSFORMER_MAX_LENGTH):
     model.eval()
     probs = np.zeros(len(contexts), dtype=np.float32)
     batches = make_length_batches(contexts, batch_size)
@@ -84,7 +86,7 @@ def predict_probabilities(model, tokenizer, contexts, batch_size=128, max_length
 
 
 def train_transformer(model, tokenizer, contexts, labels, epochs=3, lr=4e-5, batch_size=64,
-                      seed=42, max_length=128, eval_fn=None, log_fn=print):
+                      seed=42, max_length=TRANSFORMER_MAX_LENGTH, eval_fn=None, log_fn=print):
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
     pos = float(labels.sum())
