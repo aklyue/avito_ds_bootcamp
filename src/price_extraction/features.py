@@ -19,6 +19,9 @@ BEFORE_PATTERNS = {
     'b_za_any': re.compile(r'(?:^|[^\wа-яё])за\s+[^\d]{0,12}$', re.I),
     'b_po': re.compile(r'(?:^|[^\wа-яё])по\s+$', re.I),
     'b_can': re.compile(r'может|можно|отдадите|продадите|договоримся|реально', re.I),
+    'b_third_party': re.compile(r'наш[её]л|найд|видел|видела|у конкурент|в другом|в других|фирм|магазин|сайт|в интернет|на авито|в сервисе|мне сказали|сказали|такие же|такую же|аналог|по сравнению|в объявлени', re.I),
+    'b_budget_long': re.compile(r'бюджет|рассчитыва|рассчитыв|располага|уложит|потолок|максимум|минимум', re.I),
+    'b_za_token': re.compile(r'(?:^|[^\wа-яё])за\s+$', re.I),
 }
 
 AFTER_PATTERNS = {
@@ -37,7 +40,15 @@ AFTER_PATTERNS = {
     'a_floor': re.compile(r'^\s*(?:этаж|комн|комнат|кв\b)', re.I),
     'a_period': re.compile(r'^\s*(?:сек|мин|час|дн|дней|недел|месяц|год)'),
     'a_glued_letter': re.compile(r'^\s*[а-яёa-z]'),
+    'a_delivery_price': re.compile(r'^\s*[^\d]{0,20}(?:доставк|пересыл|отправк)', re.I),
+    'a_third_party': re.compile(r'^\s*[^\d]{0,20}(?:наш[её]л|найд|видел|у конкурент|в магазин|на сайте)', re.I),
 }
+
+SELLER_QUESTION_RE = re.compile(
+    r'бюджет|сколько\s+(?:вы\s+)?готов|какая\s+(?:у\s+вас\s+)?цена|за\s+сколько|'
+    r'какую\s+цену|сколько\s+предлаг|ваше\s+предложен|сколько\s+дадите|сколько\s+хотите|'
+    r'сколько\s+можете|сколько\s+рассчитыва|какая\s+сумма|на\s+какую\s+сумму|'
+    r'какова\s+цена|какие\s+условия|сколько\s+стоит', re.I)
 
 
 def build_features(chat, candidates):
@@ -62,19 +73,36 @@ def build_features(chat, candidates):
     text_counts = collections.Counter(c.text for c in candidates)
     val_counts = collections.Counter(round(c.value, 4) for c in candidates)
     buyer_msg_index_map = {mi: k for k, mi in enumerate(buyer_msgs)}
+    after_budget_question = set()
+    for mi in range(len(chat.payload)):
+        if chat.payload[mi]['side']:
+            continue
+        for prev in range(mi - 1, max(-1, mi - 3), -1):
+            if not chat.payload[prev]['side']:
+                continue
+            if SELLER_QUESTION_RE.search(chat.payload[prev]['text']):
+                after_budget_question.add(mi)
+            break
 
     out = []
     for ci, c in enumerate(candidates):
         msg = chat.payload[c.msg_idx]['text']
         masked = mask_text(msg)
         before = masked[max(0, c.start - 30):c.start]
+        before60 = masked[max(0, c.start - 60):c.start]
         after = masked[c.end:c.end + 30]
         val = c.value
         vlog = math.log10(max(val, 1e-6))
+        larger = sorted(v for v in vals if v > val + 1e-6)
         f = {}
         f['vlog'] = vlog
         f['has_unit'] = 1.0 if c.has_unit else 0.0
         f['is_comp'] = 1.0 if c.is_comp else 0.0
+        f['is_word'] = 1.0 if getattr(c, 'is_word', False) else 0.0
+        f['n_larger'] = float(len(larger))
+        f['log_gap_next'] = math.log10(larger[0] / max(val, 1e-6)) if larger else 0.0
+        f['after_budget_question'] = 1.0 if c.msg_idx in after_budget_question else 0.0
+        f['b_budget_long'] = 1.0 if BEFORE_PATTERNS['b_budget_long'].search(before60) else 0.0
         f['digit_count'] = float(sum(ch.isdigit() for ch in (c.num or c.text)))
         f['has_sep'] = 1.0 if re.search(r'\d[ \u00a0.,]\d', c.text) else 0.0
         f['has_decimal'] = 1.0 if re.search(r'\d[.,]\d{1,2}(?!\d)', c.text) else 0.0

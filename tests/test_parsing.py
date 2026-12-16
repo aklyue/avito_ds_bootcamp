@@ -45,6 +45,20 @@ def test_tag_masked():
     assert [c['text'] for c in cands] == ['5000']
 
 
+def test_word_numbers():
+    assert texts('Готов отдать за пятьсот тысяч рублей') == ['пятьсот тысяч рублей']
+    assert texts('Уложусь в тысячу рублей') == ['тысячу рублей']
+    assert texts('Максимум шесть сотен') == ['шесть сотен']
+    assert texts('За миллион отдам') == ['миллион']
+    assert texts('Даю полмиллиона рублей') == ['полмиллиона рублей']
+
+
+def test_reversed_thousand():
+    cands = extract_candidates('Хотелось бы в тысяч 5 уложиться')
+    assert cands[0]['text'] == 'тысяч 5'
+    assert cands[0]['value'] == 5000
+
+
 def test_parse_num_variants():
     assert parse_num('12,5') == 12.5
     assert parse_num('1 000 000') == 1000000

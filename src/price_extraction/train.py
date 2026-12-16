@@ -2,8 +2,8 @@ import argparse
 import logging
 import pickle
 
+import lightgbm as lgb
 import numpy as np
-from sklearn.ensemble import HistGradientBoostingClassifier
 
 from .config import DATA_DIR, MODEL_PATH, NONE_LABEL, OUTPUTS_DIR, VERTICALS
 from .data import extract_chat_candidates, read_chats
@@ -44,25 +44,40 @@ def labeled_matrix(rows, groups, feat_names):
     return X, y
 
 
-def select_predictions(rows, groups, probabilities, threshold):
+def select_predictions(rows, groups, probabilities, thresholds):
     predictions = []
     for chat, start, end in groups:
         target = NONE_LABEL
         if end > start:
             best = max(range(start, end), key=lambda i: probabilities[i])
+            threshold = thresholds.get(chat.vertical, thresholds.get('default', 0.5))
             if probabilities[best] >= threshold:
                 target = rows[best]['_text']
         predictions.append((chat.chat_id, chat.vertical, target))
     return predictions
 
 
-def evaluate_at(rows, groups, probabilities, threshold):
-    preds = select_predictions(rows, groups, probabilities, threshold)
+def evaluate_predictions(groups, predictions):
     truths = [(chat.target, chat.vertical) for chat, _, _ in groups]
-    pred_pairs = [(target, vertical) for _, vertical, target in preds]
-    counts = compute_counts(truths, pred_pairs)
-    f1 = f1_scores(counts)
-    return sum(f1.values()) / len(VERTICALS), f1, preds
+    pred_pairs = [(target, vertical) for _, vertical, target in predictions]
+    f1 = f1_scores(compute_counts(truths, pred_pairs))
+    return sum(f1.values()) / len(VERTICALS), f1
+
+
+def tune_thresholds(rows, groups, probabilities, grid):
+    thresholds = {}
+    for vertical in VERTICALS:
+        best = (-1.0, grid[0])
+        for th in grid:
+            cand_thresholds = {'default': th}
+            preds = select_predictions(rows, groups, probabilities, cand_thresholds)
+            truths = [(chat.target, chat.vertical) for chat, _, _ in groups if chat.vertical == vertical]
+            pred_pairs = [(target, v) for _, v, target in preds if v == vertical]
+            f1 = f1_scores(compute_counts(truths, pred_pairs))[vertical]
+            if f1 > best[0]:
+                best = (f1, th)
+        thresholds[vertical] = best[1]
+    return thresholds
 
 
 def parse_args():
@@ -70,7 +85,9 @@ def parse_args():
     parser.add_argument('--train', default=str(DATA_DIR / 'train.csv'))
     parser.add_argument('--val', default=str(DATA_DIR / 'val.csv'))
     parser.add_argument('--model', default=str(MODEL_PATH))
-    parser.add_argument('--thresholds', default='0.05,0.1,0.15,0.2,0.25,0.3,0.35,0.4,0.45,0.5')
+    parser.add_argument('--threshold-grid', default='0.1,0.15,0.2,0.25,0.3,0.35,0.4,0.45,0.5,0.55,0.6,0.65,0.7')
+    parser.add_argument('--n-estimators', type=int, default=600)
+    parser.add_argument('--learning-rate', type=float, default=0.05)
     parser.add_argument('--seed', type=int, default=42)
     return parser.parse_args()
 
@@ -90,15 +107,21 @@ def main():
     Xtr, ytr = labeled_matrix(tr_rows, tr_groups, feat_names)
     log.info('positive candidates: %d', int(ytr.sum()))
 
-    clf = HistGradientBoostingClassifier(
-        max_iter=400,
-        learning_rate=0.06,
-        max_depth=6,
-        min_samples_leaf=30,
-        l2_regularization=1.0,
+    neg = len(ytr) - int(ytr.sum())
+    pos_weight = neg / max(1, int(ytr.sum()))
+    clf = lgb.LGBMClassifier(
+        n_estimators=args.n_estimators,
+        learning_rate=args.learning_rate,
+        num_leaves=31,
+        min_child_samples=25,
+        subsample=0.9,
+        subsample_freq=1,
+        colsample_bytree=0.8,
+        reg_lambda=1.0,
+        scale_pos_weight=pos_weight,
         random_state=args.seed,
-        early_stopping=True,
-        validation_fraction=0.1,
+        n_jobs=-1,
+        verbose=-1,
     )
     clf.fit(Xtr, ytr)
     log.info('model trained')
@@ -106,23 +129,19 @@ def main():
     Xva = to_matrix(va_rows, feat_names)
     probs = clf.predict_proba(Xva)[:, 1]
 
-    best = None
-    for th in [float(x) for x in args.thresholds.split(',')]:
-        macro, f1, _ = evaluate_at(va_rows, va_groups, probs, th)
-        log.info('threshold=%.2f macro_f1=%.4f %s', th, macro,
-                 ' '.join(f'{v}={f1[v]:.3f}' for v in VERTICALS))
-        if best is None or macro > best[0]:
-            best = (macro, th, f1)
-
-    macro, threshold, f1 = best
-    log.info('best threshold=%.2f macro_f1=%.4f', threshold, macro)
+    grid = [float(x) for x in args.threshold_grid.split(',')]
+    thresholds = tune_thresholds(va_rows, va_groups, probs, grid)
+    preds = select_predictions(va_rows, va_groups, probs, thresholds)
+    macro, f1 = evaluate_predictions(va_groups, preds)
+    log.info('thresholds %s', {k: round(v, 2) for k, v in thresholds.items()})
+    log.info('val macro_f1=%.4f %s', macro, ' '.join(f'{v}={f1[v]:.3f}' for v in VERTICALS))
 
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
     with open(args.model, 'wb') as f:
         pickle.dump({
             'clf': clf,
             'feat_names': feat_names,
-            'threshold': threshold,
+            'thresholds': thresholds,
         }, f)
     log.info('saved model to %s', args.model)
 

@@ -21,6 +21,7 @@ class Candidate:
     value: float
     has_unit: bool
     is_comp: bool
+    is_word: bool
     unit: str
     num: str
     msg_idx: int
@@ -52,6 +53,7 @@ def extract_chat_candidates(chat):
                 value=c['value'],
                 has_unit=c['has_unit'],
                 is_comp=c['is_comp'],
+                is_word=c.get('is_word', False),
                 unit=c['unit'],
                 num=c['num'],
                 msg_idx=mi,

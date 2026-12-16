@@ -36,7 +36,9 @@ def main():
         bundle = pickle.load(f)
     clf = bundle['clf']
     feat_names = bundle['feat_names']
-    threshold = args.threshold if args.threshold is not None else bundle['threshold']
+    thresholds = bundle.get('thresholds', {'default': bundle.get('threshold', 0.5)})
+    if args.threshold is not None:
+        thresholds = {'default': args.threshold}
 
     chats = read_chats(args.data)
     log.info('loaded %d chats', len(chats))
@@ -47,17 +49,18 @@ def main():
         feats = build_features(chat, candidates)
         start = len(rows)
         rows.extend(feats)
-        groups.append((chat.chat_id, start, len(rows)))
+        groups.append((chat.chat_id, chat.vertical, start, len(rows)))
 
     probs = clf.predict_proba(to_matrix(rows, feat_names))[:, 1] if rows else np.array([])
 
     with open(args.output, 'w', encoding='utf-8', newline='') as f:
         writer = csv.writer(f)
         writer.writerow(['chat_id', 'target_price'])
-        for chat_id, start, end in groups:
+        for chat_id, vertical, start, end in groups:
             target = NONE_LABEL
             if end > start:
                 best = max(range(start, end), key=lambda i: probs[i])
+                threshold = thresholds.get(vertical, thresholds.get('default', 0.5))
                 if probs[best] >= threshold:
                     target = rows[best]['_text']
             writer.writerow([chat_id, target])
