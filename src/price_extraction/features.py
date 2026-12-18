@@ -21,10 +21,15 @@ BEFORE_PATTERNS = {
     'b_za_any': re.compile(r'(?:^|[^\wа-яё])за\s+[^\d]{0,12}$', re.I),
     'b_po': re.compile(r'(?:^|[^\wа-яё])по\s+$', re.I),
     'b_can': re.compile(r'может|можно|отдадите|продадите|договоримся|реально', re.I),
-    'b_third_party': re.compile(r'наш[её]л|найд|видел|видела|у конкурент|в другом|в других|фирм|магазин|сайт|в интернет|на авито|в сервисе|мне сказали|сказали|такие же|такую же|аналог|по сравнению|в объявлени', re.I),
+    'b_third_party': re.compile(r'наш[её]л|найд|видел|видела|у конкурент|в другом|в других|фирм|магазин|сайт|в интернет|на авито|в сервисе|мне сказали|сказали|такие же|такую же|аналог|по сравнению|в объявлени|дром|озон|перекуп', re.I),
     'b_budget_long': re.compile(r'бюджет|рассчитыва|рассчитыв|располага|уложит|потолок|максимум|минимум', re.I),
     'b_za_token': re.compile(r'(?:^|[^\wа-яё])за\s+$', re.I),
+    'b_seller_role': re.compile(r'(?:^|[^\wа-яё])(?:отдам|отдаю|продам|продаю|продаётся|продается|уступлю|куплена|покупала|заказывала)(?:[^\wа-яё]|$)', re.I),
 }
+
+PREV_AGE_RE = re.compile(r'сколько\s+(?:вам\s+|тебе\s+)?лет|возраст|год\s+рожд', re.I)
+PREV_PARAMS_RE = re.compile(r'дюйм|диагонал|размер|марк|модел|объ[её]м|мощност|площад|метраж|пробег|какой\s+(?:размер|объ[её]м|мощност)', re.I)
+PREV_THIRD_PARTY_RE = re.compile(r'дром|озон|авито|магазин|сайт|конкурент|предлагали|перекуп|на рынке|в объявлени|у других', re.I)
 
 AFTER_PATTERNS = {
     'a_month': re.compile(r'^\s*[^\d]{0,3}(?:в месяц|в мес|/мес|месяц|ежемесяч)', re.I),
@@ -44,6 +49,7 @@ AFTER_PATTERNS = {
     'a_glued_letter': re.compile(r'^\s*[а-яёa-z]'),
     'a_delivery_price': re.compile(r'^\s*[^\d]{0,20}(?:доставк|пересыл|отправк)', re.I),
     'a_third_party': re.compile(r'^\s*[^\d]{0,20}(?:наш[её]л|найд|видел|у конкурент|в магазин|на сайте)', re.I),
+    'a_nds_long': re.compile(r'^\s*[^\d]{0,25}(?:без\s+ндс|по\s+бн|по\s+безнал|налом|наличн)', re.I),
 }
 
 SELLER_QUESTION_RE = re.compile(
@@ -76,13 +82,16 @@ def build_features(chat, candidates) -> list[dict]:
     val_counts = collections.Counter(round(c.value, 4) for c in candidates)
     buyer_msg_index_map = {mi: k for k, mi in enumerate(buyer_msgs)}
     after_budget_question = set()
+    prev_seller_text = {}
     for mi in range(len(chat.payload)):
         if chat.payload[mi]['side']:
             continue
         for prev in range(mi - 1, max(-1, mi - 3), -1):
             if not chat.payload[prev]['side']:
                 continue
-            if SELLER_QUESTION_RE.search(chat.payload[prev]['text']):
+            prev_text = chat.payload[prev]['text']
+            prev_seller_text[mi] = prev_text
+            if SELLER_QUESTION_RE.search(prev_text):
                 after_budget_question.add(mi)
             break
 
@@ -104,6 +113,12 @@ def build_features(chat, candidates) -> list[dict]:
         f['n_larger'] = float(len(larger))
         f['log_gap_next'] = math.log10(larger[0] / max(val, 1e-6)) if larger else 0.0
         f['after_budget_question'] = 1.0 if c.msg_idx in after_budget_question else 0.0
+        prev_text = prev_seller_text.get(c.msg_idx, '')
+        f['prev_asks_age'] = 1.0 if prev_text and PREV_AGE_RE.search(prev_text) else 0.0
+        f['prev_asks_params'] = 1.0 if prev_text and PREV_PARAMS_RE.search(prev_text) else 0.0
+        f['prev_third_party'] = 1.0 if prev_text and PREV_THIRD_PARTY_RE.search(prev_text) else 0.0
+        f['is_short_msg'] = 1.0 if len(masked.strip()) <= 16 else 0.0
+        f['b_seller_role'] = 1.0 if BEFORE_PATTERNS['b_seller_role'].search(masked) else 0.0
         f['b_budget_long'] = 1.0 if BEFORE_PATTERNS['b_budget_long'].search(before60) else 0.0
         f['digit_count'] = float(sum(ch.isdigit() for ch in (c.num or c.text)))
         f['has_sep'] = 1.0 if re.search(r'\d[ \u00a0.,]\d', c.text) else 0.0

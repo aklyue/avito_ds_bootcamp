@@ -8,11 +8,17 @@ from .config import CONTEXT_WINDOW, NONE_LABEL, TRANSFORMER_MAX_LENGTH, TRANSFOR
 from .data import extract_chat_candidates
 
 
-def build_context(message: str, start: int, end: int) -> str:
+def build_context(message: str, start: int, end: int, prev_message: str = '', next_message: str = '') -> str:
     left = message[max(0, start - CONTEXT_WINDOW):start]
     span = message[start:end]
     right = message[end:end + CONTEXT_WINDOW]
-    return left + ' «' + span + '» ' + right
+    parts = []
+    if prev_message:
+        parts.append(prev_message[-80:])
+    parts.append(left + ' «' + span + '» ' + right)
+    if next_message:
+        parts.append(next_message[:60])
+    return ' | '.join(parts)
 
 
 def collect_contexts(chats):
@@ -24,7 +30,9 @@ def collect_contexts(chats):
         start = len(contexts)
         for c in candidates:
             msg = chat.payload[c.msg_idx]['text']
-            contexts.append(build_context(msg, c.start, c.end))
+            prev_msg = chat.payload[c.msg_idx - 1]['text'] if c.msg_idx > 0 else ''
+            next_msg = chat.payload[c.msg_idx + 1]['text'] if c.msg_idx + 1 < len(chat.payload) else ''
+            contexts.append(build_context(msg, c.start, c.end, prev_msg, next_msg))
             label = 1 if (chat.target and chat.target != NONE_LABEL and c.text == chat.target) else 0
             labels.append(label)
         groups.append((chat, start, len(contexts), candidates))
