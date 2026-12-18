@@ -5,7 +5,7 @@ import re
 
 def parse_num(s: str) -> float | None:
     s = s.replace('\u00a0', ' ').replace('\u202f', ' ').strip()
-    s2 = s.replace(' ', '')
+    s2 = s.replace(' ', '').replace('’', '').replace("'", '')
     if '.' in s2 and ',' in s2:
         if s2.rfind('.') > s2.rfind(','):
             s2 = s2.replace(',', '')
@@ -35,7 +35,7 @@ def parse_num(s: str) -> float | None:
         return None
 
 
-S3_RE = re.compile(r'^(?:кк|к(?![а-яёa-z])|k(?![a-z])|тысяч\w*|тысч|тыс(?![а-яёa-z])|тыщ\w*|тыч|ты|тч|тым|тисич|тисч|тисяч|тыр|тысяч|т\.?\s?р|тр|т\.?(?![а-яёa-z]))')
+S3_RE = re.compile(r'^(?:кк|к(?![а-яёa-z])|k(?![a-z])|тысяч\w*|тысч|тыс(?![а-яёa-z])|тыщ\w*|тыч|тиш|ты|тч|тым|тисич|тисч|тисяч|тыр|тысяч|т\.?\s?р|тр|т\.?(?![а-яёa-z]))')
 S6_RE = re.compile(r'^(?:млрд|миллиард\w*|млн|мл|милл\w*|мил\.?|миллион\w*|милион\w*|лям\w*|лимона?|лимон|м(?![а-яёa-z])|л(?![а-яёa-z]))')
 
 
@@ -54,9 +54,9 @@ def unit_multiplier(unit: str | None = None) -> float:
     return 1.0
 
 
-NUM_PAT = r'(?:\d{1,4}[ \u00a0]\d{3}(?:[ \u00a0]\d{3})*(?:[.,]\d+)?|\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)'
+NUM_PAT = r'(?:\d{1,4}[ \u00a0]\d{3}(?:[ \u00a0]\d{3})*(?:[.,]\d+)?|\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d{1,3}[’\']\d{3}(?:[.,]\d+)?|\d+(?:[.,]\d+)?)'
 
-SC = r'(?:тысяч[аиу]?|тысяч|тыщ[аиь]?|тысч|тыс\.?|тыч|тыр|тисич|тысяч|тисч|тым|тч|ты|т\.\s?р\.?|т\.?\s?руб\.?|т\.\s?р|тр|т\.|т|млрд\.?|млн\.?|миллион[аов]*|милион[аов]*|мил\.?|милл\.?|мл\.?|мл|лям[аов]*|лимона?|м\.|м|кк|к|k)'
+SC = r'(?:тысяч[аиу]?|тысяч|тыщ[аиь]?|тысч|тыс\.?|тыч|тиш|тыр|тисич|тысяч|тисч|тым|тч|ты|т\.\s?р\.?|т\.?\s?руб\.?|т\.\s?р|тр|т\.|т|млрд\.?|млн\.?|миллион[аов]*|милион[аов]*|мил\.?|милл\.?|мл\.?|мл|лям[аов]*|лимона?|м\.|м|кк|к|k)'
 CUR_WORD = r'(?:рублей|рубля|рубль|рубле|руб\.?|рэ|р\.|р|доллар[аов]*|бакс[аов]*|у\.?е\.?|нал|дирхам\w*|е)'
 CUR_SYM = r'(?:₽|\$|€)'
 SEP = r'[\s.]{0,2}'
@@ -70,9 +70,13 @@ COMP_PAT = (
     r'|(?<![\wа-яё])(?:тысяч[аиу]?|тыс\.?|тыщ[аи]?)\s+' + COMP_TAIL +
     r')'
 )
+COMP_NUM_PAT = (
+    r'(?:\d{1,3}(?:[.,]\d+)?\s?(?:миллион[аов]*|милион[аов]*|млрд|млн\.?|мл\.?|мил\.?|лям[аов]*|м|л)(?![\wа-яё])\s+'
+    + COMP_TAIL + r')'
+)
 
 CAND_RE = re.compile(
-    r'(?<!\d)(?:(?P<comp>' + COMP_PAT + r')|(?P<num>' + NUM_PAT + r')(?:\s?(?P<unit>' + UNIT_PAT + r'))?)',
+    r'(?<!\d)(?:(?P<compnum>' + COMP_NUM_PAT + r')|(?P<comp>' + COMP_PAT + r')|(?P<num>' + NUM_PAT + r')(?:\s?(?P<unit>' + UNIT_PAT + r'))?)',
     re.IGNORECASE | re.UNICODE,
 )
 
@@ -153,6 +157,30 @@ def parse_compound(s: str) -> float | None:
     else:
         smallval = small
     return bigmult + smallval
+
+
+def parse_compound_num(s: str) -> float | None:
+    m = re.match(
+        r'(\d{1,3}(?:[.,]\d+)?)\s?(миллион[аов]*|милион[аов]*|млрд|млн\.?|мл\.?|мил\.?|лям[аов]*|м|л)\s+'
+        r'(\d{1,3})(?:\s?(тысяч[аиу]?|тыс\.?|тиш|т\.?\s?р\.?|тр|т|к))?(?:[\s.]{0,2}(?:рублей|рубля|рубль|руб\.?|р\.?|₽))?',
+        s, re.IGNORECASE)
+    if not m:
+        return None
+    base = parse_num(m.group(1))
+    if base is None:
+        return None
+    scale = m.group(2).lower()
+    if re.match(r'^миллиард|^млрд', scale):
+        mult = 1e9
+    elif re.match(r'^миллион|^милион|^млн|^мл$|^мил|^лям|^м$|^л$', scale):
+        mult = 1e6
+    else:
+        mult = 1e6
+    tail = float(m.group(3))
+    unit3 = m.group(4)
+    if unit3 or tail < 1000:
+        tail *= 1e3
+    return base * mult + tail
 
 
 def parse_word_run(tokens: list[str]) -> float | None:
@@ -271,7 +299,9 @@ def extract_candidates(text: str) -> list[dict]:
         e = s + len(stripped)
         if e <= s:
             continue
-        if m.group('comp'):
+        if m.group('compnum'):
+            val = parse_compound_num(m.group('compnum'))
+        elif m.group('comp'):
             val = parse_compound(m.group('comp'))
         else:
             num = m.group('num')
@@ -287,8 +317,8 @@ def extract_candidates(text: str) -> list[dict]:
             'end': e,
             'text': text[s:e],
             'value': val,
-            'has_unit': bool(m.group('unit')) or bool(m.group('comp')),
-            'is_comp': bool(m.group('comp')),
+            'has_unit': bool(m.group('unit')) or bool(m.group('comp')) or bool(m.group('compnum')),
+            'is_comp': bool(m.group('comp')) or bool(m.group('compnum')),
             'is_word': False,
             'unit': (m.group('unit') or ''),
             'num': (m.group('num') or ''),

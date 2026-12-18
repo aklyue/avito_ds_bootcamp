@@ -99,3 +99,24 @@ def test_stop_words_trimmed():
 
 def test_word_number_with_question():
     assert texts('Максимум пять тысяч?') == ['пять тысяч']
+
+
+def test_apostrophe_thousands():
+    cands = extract_candidates('За 1’850 готовы рассмотреть?')
+    assert cands[0]['text'] == '1’850'
+    assert cands[0]['value'] == 1850
+
+
+def test_number_first_compound():
+    assert texts('Наличкой 1 млн 50') == ['1 млн 50']
+    cands = extract_candidates('Наличкой 1 млн 50')
+    assert cands[0]['value'] == 1050000
+    cands2 = extract_candidates('Отдам за 4млн 900 т')
+    assert cands2[0]['text'] == '4млн 900 т'
+    assert cands2[0]['value'] == 4900000
+
+
+def test_typo_unit_tish():
+    cands = extract_candidates('За 300 тиш готов забрать')
+    assert cands[0]['text'] == '300 тиш'
+    assert cands[0]['value'] == 300000

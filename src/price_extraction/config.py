@@ -3,9 +3,12 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / 'data'
 OUTPUT_DIR = ROOT_DIR / 'outputs'
+MODELS_DIR = ROOT_DIR / 'models'
 EXAMPLES_DIR = ROOT_DIR / 'examples'
 EXAMPLE_CHATS_PATH = EXAMPLES_DIR / 'sample_chats.csv'
 EXAMPLE_TEST_PATH = EXAMPLES_DIR / 'sample_test.csv'
+BASE_TRANSFORMER_DIR = MODELS_DIR / 'ru_conversational_cased_L-12_H-768_A-12_pt_v1'
+BASE_TRANSFORMER_MAX_LENGTH = 112
 
 VERTICALS = ('Goods', 'Transport', 'Realty', 'Services')
 NONE_LABEL = 'NONE'
@@ -24,4 +27,5 @@ BLEND_GRID = '0.0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0'
 
 MODEL_PATH = OUTPUT_DIR / 'model.pkl'
 TRANSFORMER_PATH = OUTPUT_DIR / 'transformer.pt'
+BASE_TRANSFORMER_PATH = OUTPUT_DIR / 'transformer_base.pt'
 ANSWER_PATH = OUTPUT_DIR / 'answer.csv'

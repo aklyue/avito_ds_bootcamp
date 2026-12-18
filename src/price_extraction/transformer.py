@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import torch
-from transformers import AutoModel, AutoTokenizer
+from transformers import AutoModel, AutoTokenizer, BertConfig, BertModel, BertTokenizerFast
 
 from .config import CONTEXT_WINDOW, NONE_LABEL, TRANSFORMER_MAX_LENGTH, TRANSFORMER_NAME
 from .data import extract_chat_candidates
@@ -57,6 +59,14 @@ class CandidateTransformer(torch.nn.Module):
 def load_transformer(model_name=TRANSFORMER_NAME):
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     base = AutoModel.from_pretrained(model_name)
+    return tokenizer, CandidateTransformer(base)
+
+
+def load_local_bert(model_dir) -> tuple:
+    path = Path(model_dir)
+    tokenizer = BertTokenizerFast(vocab=str(path / 'vocab.txt'), do_lower_case=False)
+    config = BertConfig.from_json_file(str(path / 'config.json'))
+    base = BertModel.from_pretrained(str(path), config=config, local_files_only=True)
     return tokenizer, CandidateTransformer(base)
 
 
