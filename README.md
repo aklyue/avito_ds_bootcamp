@@ -30,16 +30,18 @@
   продавца и другими кандидатами
 - `src/price_extraction/data.py` — чтение CSV и извлечение кандидатов из сообщений покупателя
 - `src/price_extraction/metrics.py` — F1 по вертикалям и макро-F1 по правилам соревнования
-- `src/price_extraction/transformer.py` — обёртка ранкера над BERT и загрузчики моделей
-- `src/price_extraction/inference.py` — общий инференс, блендинг компонент и декодирование
+- `src/price_extraction/transformer.py` — обёртка ранкера над BERT, загрузчики моделей,
+  обучение и инференс с поддержкой CPU/GPU
+- `src/price_extraction/inference.py` — общий инференс, компонентные вероятности, блендинг
+  с весами по вертикалям и декодирование
 - `src/price_extraction/train.py` — обучение LightGBM и rubert-tiny2, подбор веса и порогов
 - `src/price_extraction/predict.py` — предсказания для test и запись `outputs/answer.csv`
 - `src/price_extraction/evaluate.py` — проверка готового файла предсказаний по val
 - `scripts/train_base_transformer.py` — обучение Conversational RuBERT (заморожены
-  embeddings и нижние 8 слоёв, `max_length=112`)
+  embeddings и нижние 8 слоёв, `max_length=112`, сортировка батчей по длине)
 - `scripts/validate_submission.py` — строгая проверка формата `answer.csv`
-- `tests/` — юнит-тесты парсера, метрик, пайплайна признаков и синтетического примера
-- `outputs/` — модель, веса моделей и `answer.csv` (генерируются, в git не попадают)
+- `tests/` — юнит-тесты парсера, метрик, пайплайна и синтетического примера
+- `outputs/` — модель, веса моделей, вероятности и `answer.csv` (в git не попадают)
 
 ## Установка
 
@@ -49,6 +51,16 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 pip install -e .
 ```
+
+Для GPU-сборки PyTorch (в `requirements.txt` указан `torch==2.14.1+cu130`) установи колесо
+с индекса PyTorch:
+
+```
+pip install --no-deps --index-url https://download.pytorch.org/whl/cu130 torch==2.14.1+cu130
+```
+
+На CPU можно поставить обычный `torch==2.15.0`. Если transformers при работе с GPU в
+оффлайне пытается скачать hub-ядра, помогает переменная `USE_HUB_KERNELS=NO`.
 
 На Linux/macOS активация: `source .venv/bin/activate`.
 
@@ -91,9 +103,28 @@ python -m price_extraction.predict --data examples/sample_test.csv
 | Ансамбль 0.5/0.3/0.2 | 0.921 | 0.927 | 0.850 | 0.792 | 0.872 |
 | Ансамбль с весами по вертикалям | **0.934** | **0.935** | **0.874** | **0.818** | **0.890** |
 
-Итоговые веса и пороги по вертикалям (base / tiny2 / LightGBM, threshold):
+Веса и пороги базового ансамбля по вертикалям (base / tiny2 / LightGBM, threshold):
 
 - Goods: 0.4 / 0.2 / 0.4, threshold 0.70
-- Transport: 0.5 / 0.2 / 0.3, threshold 0.60
+- Transport: 0.5 / 0.2 / 0.3, threshold 0.65
 - Realty: 0.6 / 0.0 / 0.4, threshold 0.65
-- Services: 0.5 / 0.5 / 0.0, threshold 0.70
+- Services: 0.7 / 0.3 / 0.0, threshold 0.71
+
+Финальная версия собрана из двух тройных ансамблей: `p7` (модели, обученные на train) и
+`p8` (LightGBM и rubert-tiny2 дообучены на train+val, Conversational RuBERT-base — тоже на
+train+val с сохранением заморозки; отдельные чекпоинты `*_full`). Гибрид по вертикалям:
+
+- Goods: 0.75 × p7 + 0.25 × p8, threshold 0.70
+- Transport: p8, threshold 0.63
+- Realty: 0.75 × p7 + 0.25 × p8, threshold 0.65
+- Services: 0.5 × p7 + 0.5 × p8, threshold 0.70
+
+Вероятности калибровались по долям предсказаний на test (Goods ~0.33, Transport ~0.525,
+Realty ~0.26, Services ~0.08). Прогресс сабмитов на Stepik: 0.821 → 0.823 → 0.836 →
+0.847 → 0.848 (лучший подтверждённый результат).
+
+## Тесты
+
+```
+pytest
+```

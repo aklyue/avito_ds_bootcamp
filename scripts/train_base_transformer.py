@@ -53,8 +53,9 @@ def main():
     if base.pooler is not None:
         for p in base.pooler.parameters():
             p.requires_grad = False
-    model = CandidateTransformer(base)
-    log.info('trainable params %d', sum(p.numel() for p in model.parameters() if p.requires_grad))
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    model = CandidateTransformer(base).to(device)
+    log.info('device %s trainable params %d', device, sum(p.numel() for p in model.parameters() if p.requires_grad))
 
     grid = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8]
 

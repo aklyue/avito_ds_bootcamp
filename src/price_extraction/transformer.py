@@ -90,13 +90,14 @@ def encode_batch(tokenizer, texts, max_length=TRANSFORMER_MAX_LENGTH):
 
 def predict_probabilities(model, tokenizer, contexts, batch_size=128, max_length=TRANSFORMER_MAX_LENGTH):
     model.eval()
+    device = next(model.parameters()).device
     probs = np.zeros(len(contexts), dtype=np.float32)
     batches = make_length_batches(contexts, batch_size)
     with torch.no_grad():
         for batch_idx in batches:
             texts = [contexts[i] for i in batch_idx]
             enc = encode_batch(tokenizer, texts, max_length=max_length)
-            logits = model(enc['input_ids'], enc['attention_mask'])
+            logits = model(enc['input_ids'].to(device), enc['attention_mask'].to(device))
             values = torch.sigmoid(logits).cpu().numpy()
             for i, v in zip(batch_idx, values):
                 probs[i] = v
@@ -107,9 +108,10 @@ def train_transformer(model, tokenizer, contexts, labels, epochs=3, lr=4e-5, bat
                       seed=42, max_length=TRANSFORMER_MAX_LENGTH, eval_fn=None, log_fn=print):
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
+    device = next(model.parameters()).device
     pos = float(labels.sum())
     neg = float(len(labels) - pos)
-    pos_weight = torch.tensor([neg / max(1.0, pos)])
+    pos_weight = torch.tensor([neg / max(1.0, pos)], device=device)
     loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=pos_weight)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     best_state = None
@@ -121,9 +123,9 @@ def train_transformer(model, tokenizer, contexts, labels, epochs=3, lr=4e-5, bat
         for step, batch_idx in enumerate(batches):
             texts = [contexts[i] for i in batch_idx]
             enc = encode_batch(tokenizer, texts, max_length=max_length)
-            ys = torch.tensor([labels[i] for i in batch_idx], dtype=torch.float32)
+            ys = torch.tensor([labels[i] for i in batch_idx], dtype=torch.float32, device=device)
             optimizer.zero_grad()
-            logits = model(enc['input_ids'], enc['attention_mask'])
+            logits = model(enc['input_ids'].to(device), enc['attention_mask'].to(device))
             loss = loss_fn(logits, ys)
             loss.backward()
             optimizer.step()
